@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Audiobook Reader v1.1</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f0ede8;
+    color: #1a1a18;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+
+  .app {
+    background: #ffffff;
+    border-radius: 14px;
+    border: 1px solid #e0dfd8;
+    padding: 1.75rem;
+    width: 100%;
+    max-width: 760px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+  }
+
+  .header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem;
+  }
+  .header h1 { font-size: 18px; font-weight: 600; color: #1a1a18; letter-spacing: -0.2px; }
+
+  #followBtn {
+    font-size: 13px; padding: 5px 14px; border-radius: 20px;
+    color: #6b6b67; border-color: #d8d7d0; background: #fff;
+  }
+  #followBtn:hover { background: #f5f4f0; }
+  #followBtn.on { background: #eef3fd; color: #1a56db; border-color: #4f80f5; font-weight: 600; }
+
+  /* Drop zone */
+  #dropZone {
+    border: 2px dashed #c8c7c0;
+    border-radius: 12px;
+    background: #faf9f7;
+    padding: 2rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    margin-bottom: 12px;
+    position: relative;
+  }
+  #dropZone.dragover { border-color: #1a56db; background: #eef3fd; }
+  #dropZone.loading  { border-color: #e0a020; background: #fef9ec; }
+  #dropZone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon { font-size: 32px; margin-bottom: 8px; }
+  .drop-title { font-size: 15px; font-weight: 500; color: #1a1a18; margin-bottom: 4px; }
+  .drop-sub   { font-size: 13px; color: #9b9b97; }
+  .drop-sub span { color: #1a56db; text-decoration: underline; cursor: pointer; }
+  .file-types { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+  .ft-badge {
+    font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 5px; letter-spacing: 0.5px;
+  }
+  .ft-pdf  { background: #fee2e2; color: #b91c1c; }
+  .ft-epub { background: #d1fae5; color: #065f46; }
+  .ft-docx { background: #dbeafe; color: #1e40af; }
+  .ft-txt  { background: #f3f4f6; color: #374151; }
+
+  #progressBar {
+    display: none; height: 4px; border-radius: 2px; background: #e8e7e0; margin-bottom: 12px; overflow: hidden;
+  }
+  #progressBarFill { height: 100%; background: #1a56db; width: 0%; transition: width 0.2s; }
+
+  /* Chapter Navigator */
+  #chapterNav {
+    display: none;
+    background: #f4f6fd;
+    border: 1px solid #c7d7fc;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  #chapterNav.visible { display: flex; }
+  #chapterNav label { font-size: 13px; font-weight: 500; color: #1a56db; white-space: nowrap; }
+  #chapterSelect {
+    flex: 1; font-size: 13px; border: 1px solid #c7d7fc; background: #fff;
+    color: #1a1a18; border-radius: 8px; padding: 6px 10px; font-family: inherit;
+    cursor: pointer; outline: none; min-width: 180px;
+  }
+  #chapterSelect:focus { border-color: #4f80f5; }
+  #chapterCount { font-size: 12px; color: #6b6b67; white-space: nowrap; }
+
+  .voice-row {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .voice-row label { font-size: 13px; color: #6b6b67; white-space: nowrap; }
+  select {
+    flex: 1; font-size: 13px; border: 1px solid #d8d7d0; background: #faf9f7;
+    color: #1a1a18; border-radius: 8px; padding: 6px 10px; font-family: inherit;
+    cursor: pointer; outline: none; max-width: 360px;
+  }
+  select:focus { border-color: #4f80f5; }
+  .status { font-size: 12px; color: #9b9b97; margin-left: auto; }
+  .status.speaking { color: #1a56db; font-weight: 500; }
+  .status.done     { color: #16a34a; font-weight: 500; }
+  .status.error    { color: #dc2626; }
+
+  textarea {
+    width: 100%; height: 260px; resize: vertical;
+    font-size: 15px; line-height: 1.75; color: #1a1a18;
+    background: #faf9f7; border: 1px solid #d8d7d0; border-radius: 10px;
+    padding: 14px; font-family: Georgia, "Times New Roman", serif;
+    outline: none; transition: border-color 0.15s;
+  }
+  textarea:focus { border-color: #4f80f5; background: #fff; }
+  textarea::selection { background: #fde68a; color: #1a1a18; }
+
+  .controls {
+    display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap;
+  }
+
+  button {
+    cursor: pointer; border: 1px solid #d8d7d0; background: #fff;
+    border-radius: 8px; padding: 8px 20px; font-size: 14px; font-weight: 500;
+    color: #1a1a18; font-family: inherit; transition: background 0.12s, border-color 0.12s;
+    outline: none;
+  }
+  button:hover { background: #f5f4f0; }
+  button:focus-visible { box-shadow: 0 0 0 3px #c7d7fc; }
+
+  #speakBtn { background: #1a56db; color: #fff; border-color: #1a56db; min-width: 96px; }
+  #speakBtn:hover { background: #1648c0; }
+  #speakBtn.stopping { background: #dc2626; border-color: #dc2626; }
+
+  #clearBtn { color: #dc2626; border-color: #fca5a5; }
+  #clearBtn:hover { background: #fef2f2; }
+
+  #saveBtn { background: #fff; color: #16a34a; border-color: #86efac; }
+  #saveBtn:hover { background: #f0fdf4; }
+
+  .speed-row { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .speed-row label { font-size: 13px; color: #6b6b67; white-space: nowrap; }
+
+  input[type=range] {
+    -webkit-appearance: none; width: 90px; height: 4px;
+    border-radius: 2px; background: #d8d7d0; outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px;
+    border-radius: 50%; background: #1a56db; cursor: pointer;
+  }
+  .speed-val { font-size: 13px; font-weight: 600; min-width: 28px; color: #1a1a18; }
+
+  .seek-wrap {
+    margin-top: 16px; position: relative; height: 8px; border-radius: 4px;
+    background: #e8e7e0; cursor: pointer; overflow: hidden;
+  }
+  .seek-wrap:hover { background: #d8d7d0; }
+  .seek-fill {
+    height: 100%; background: #1a56db; border-radius: 4px; width: 0%;
+    pointer-events: none; transition: width 0.12s linear;
+  }
+
+  .progress-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+  .progress-pct { font-size: 12px; color: #9b9b97; }
+
+  /* ── Saved Chapters Library ── */
+  .library {
+    margin-top: 28px;
+    border-top: 1px solid #e0dfd8;
+    padding-top: 20px;
+  }
+  .library-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+  }
+  .library-header h2 { font-size: 15px; font-weight: 600; color: #1a1a18; }
+  .library-count { font-size: 12px; color: #9b9b97; }
+
+  #libraryList { display: flex; flex-direction: column; gap: 8px; }
+  #libraryEmpty {
+    text-align: center; padding: 28px 16px;
+    color: #9b9b97; font-size: 13px; background: #faf9f7;
+    border-radius: 10px; border: 1px dashed #d8d7d0;
+  }
+  #libraryEmpty .empty-icon { font-size: 28px; margin-bottom: 6px; }
+
+  .lib-item {
+    display: flex; align-items: center; gap: 10px;
+    background: #faf9f7; border: 1px solid #e0dfd8; border-radius: 10px;
+    padding: 11px 14px; transition: border-color 0.12s, box-shadow 0.12s;
+    cursor: pointer;
+  }
+  .lib-item:hover { border-color: #4f80f5; box-shadow: 0 0 0 2px #eef3fd; }
+  .lib-item.active { border-color: #1a56db; background: #f0f4fe; }
+
+  .lib-icon { font-size: 22px; flex-shrink: 0; }
+  .lib-info { flex: 1; min-width: 0; }
+  .lib-title { font-size: 14px; font-weight: 500; color: #1a1a18; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lib-meta { font-size: 12px; color: #9b9b97; margin-top: 2px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .lib-progress-bar {
+    height: 3px; background: #e8e7e0; border-radius: 2px; margin-top: 6px; overflow: hidden;
+  }
+  .lib-progress-fill { height: 100%; background: #1a56db; border-radius: 2px; transition: width 0.3s; }
+
+  .lib-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .lib-btn {
+    border: none; background: transparent; cursor: pointer; font-size: 16px;
+    padding: 4px 6px; border-radius: 6px; transition: background 0.12s;
+    line-height: 1;
+  }
+  .lib-btn:hover { background: #e8e7e0; }
+  .lib-btn.del:hover { background: #fee2e2; }
+
+  /* Save modal */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.35);
+    align-items: center; justify-content: center; z-index: 999; padding: 1rem;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: #fff; border-radius: 14px; padding: 24px; width: 100%;
+    max-width: 400px; box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+  }
+  .modal h3 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+  .modal input[type=text] {
+    width: 100%; font-size: 14px; border: 1px solid #d8d7d0; border-radius: 8px;
+    padding: 9px 12px; font-family: inherit; outline: none; margin-bottom: 14px;
+  }
+  .modal input[type=text]:focus { border-color: #4f80f5; }
+  .modal-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .modal-btns button { padding: 8px 18px; font-size: 14px; }
+  #modalSaveConfirm { background: #1a56db; color: #fff; border-color: #1a56db; }
+  #modalSaveConfirm:hover { background: #1648c0; }
+  #modalCancel { color: #6b6b67; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1>📖 Audiobook Reader <span style="font-size:12px;font-weight:400;color:#9b9b97;">v1.1</span></h1>
+  </div>
+
+  <!-- Drop zone -->
+  <div id="dropZone">
+    <input type="file" id="fileInput" accept=".pdf,.epub,.docx,.txt">
+    <div class="drop-icon">📖</div>
+    <div class="drop-title">Drop your ebook here</div>
+    <div class="drop-sub">or <span>browse to upload</span></div>
+    <div class="file-types">
+      <span class="ft-badge ft-pdf">PDF</span>
+      <span class="ft-badge ft-epub">EPUB</span>
+      <span class="ft-badge ft-docx">DOCX</span>
+      <span class="ft-badge ft-txt">TXT</span>
+    </div>
+  </div>
+
+  <div id="progressBar"><div id="progressBarFill"></div></div>
+
+  <!-- Chapter Navigator -->
+  <div id="chapterNav">
+    <label>📑 Chapters</label>
+    <select id="chapterSelect"></select>
+    <span id="chapterCount"></span>
+  </div>
+
+  <div class="voice-row">
+    <label for="voiceSelect">Voice</label>
+    <select id="voiceSelect"><option>Loading voices…</option></select>
+    <span class="status" id="statusLabel">Ready</span>
+  </div>
+
+  <textarea id="textBox" placeholder="Your book text will appear here after dropping a file — or paste text directly…"></textarea>
+
+  <div class="controls">
+    <button id="speakBtn">▶ Speak</button>
+    <button id="clearBtn">✕ Clear</button>
+    <button id="followBtn">⬇ Follow</button>
+    <button id="saveBtn">＋ Save Chapter</button>
+    <div class="speed-row">
+      <label for="speedSlider">Speed</label>
+      <input type="range" id="speedSlider" min="-10" max="10" value="0" step="1">
+      <span class="speed-val" id="speedVal">0</span>
+    </div>
+  </div>
+
+  <div class="seek-wrap" id="seekBg" title="Click to seek">
+    <div class="seek-fill" id="seekFill"></div>
+  </div>
+  <div class="progress-row">
+    <span class="progress-pct" id="progressPct">0%</span>
+    <span class="progress-pct" id="wordInfo"></span>
+  </div>
+
+  <!-- ── Saved Chapters Library ── -->
+  <div class="library">
+    <div class="library-header">
+      <h2>📚 Saved Chapters</h2>
+      <span class="library-count" id="libraryCount"></span>
+    </div>
+    <div id="libraryList">
+      <div id="libraryEmpty">
+        <div class="empty-icon">🔖</div>
+        <div>No saved chapters yet.<br>Paste or load text, then click <strong>＋ Save Chapter</strong>.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Save modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h3>Save Chapter</h3>
+    <input type="text" id="modalTitle" placeholder="Chapter title (e.g. Chapter 1 – The Beginning)" maxlength="80">
+    <div class="modal-btns">
+      <button id="modalCancel">Cancel</button>
+      <button id="modalSaveConfirm">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- PDF.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- JSZip (for EPUB) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<!-- Mammoth (DOCX) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const textBox       = document.getElementById('textBox');
+const speakBtn      = document.getElementById('speakBtn');
+const clearBtn      = document.getElementById('clearBtn');
+const saveBtn       = document.getElementById('saveBtn');
+const speedSlider   = document.getElementById('speedSlider');
+const speedVal      = document.getElementById('speedVal');
+const seekBg        = document.getElementById('seekBg');
+const seekFill      = document.getElementById('seekFill');
+const progressPct   = document.getElementById('progressPct');
+const voiceSelect   = document.getElementById('voiceSelect');
+const statusLabel   = document.getElementById('statusLabel');
+const wordInfo      = document.getElementById('wordInfo');
+const dropZone      = document.getElementById('dropZone');
+const fileInput     = document.getElementById('fileInput');
+const progressBar     = document.getElementById('progressBar');
+const progressBarFill = document.getElementById('progressBarFill');
+const chapterNav    = document.getElementById('chapterNav');
+const chapterSelect = document.getElementById('chapterSelect');
+const chapterCount  = document.getElementById('chapterCount');
+const libraryList   = document.getElementById('libraryList');
+const libraryEmpty  = document.getElementById('libraryEmpty');
+const libraryCount  = document.getElementById('libraryCount');
+const modalOverlay  = document.getElementById('modalOverlay');
+const modalTitle    = document.getElementById('modalTitle');
+const modalCancel   = document.getElementById('modalCancel');
+const modalSaveConfirm = document.getElementById('modalSaveConfirm');
+
+const synth = window.speechSynthesis;
+let voices = [], isSpeaking = false, stopRequested = false;
+let currentPos = 0, resumePos = 0, moodLevel = 0;
+
+// Currently active saved chapter id (if loaded from library)
+let activeLibId = null;
+
+/* ═══════════════════════════════════════════
+   VOICES
+═══════════════════════════════════════════ */
+function loadVoices() {
+  voices = synth.getVoices();
+  if (!voices.length) return;
+  voiceSelect.innerHTML = '';
+  const prefer = ['Zira','David','Samantha','Google UK','Google US','Microsoft'];
+  voices.forEach((v, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = v.name + ' (' + v.lang + ')';
+    if (prefer.some(p => v.name.includes(p))) opt.selected = true;
+    voiceSelect.appendChild(opt);
+  });
+}
+loadVoices();
+if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = loadVoices;
+setTimeout(loadVoices, 400);
+
+speedSlider.addEventListener('input', () => { speedVal.textContent = speedSlider.value; });
+
+/* ═══════════════════════════════════════════
+   CHAPTER DETECTION — detects ALL chapters
+═══════════════════════════════════════════ */
+let detectedChapters = []; // [{label, pos}]
+
+function detectAllChapters(txt) {
+  detectedChapters = [];
+  // Match "Chapter N", "Chapter N – Title", "CHAPTER N" etc.
+  const re = /^(chapter\s+[0-9ivxlcIVXLC]+[^\n]*)/gim;
+  let m;
+  while ((m = re.exec(txt)) !== null) {
+    detectedChapters.push({ label: m[1].trim().replace(/\s+/g,' ').slice(0,60), pos: m.index });
+  }
+  renderChapterNav();
+}
+
+function renderChapterNav() {
+  if (!detectedChapters.length) {
+    chapterNav.classList.remove('visible');
+    return;
+  }
+  chapterNav.classList.add('visible');
+  chapterCount.textContent = detectedChapters.length + ' chapter' + (detectedChapters.length > 1 ? 's' : '') + ' found';
+
+  chapterSelect.innerHTML = '';
+  detectedChapters.forEach((ch, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = ch.label;
+    chapterSelect.appendChild(opt);
+  });
+}
+
+chapterSelect.addEventListener('change', () => {
+  const idx = parseInt(chapterSelect.value);
+  const ch = detectedChapters[idx];
+  if (!ch) return;
+  const wasPlaying = isSpeaking;
+  stopAll();
+  currentPos = ch.pos;
+  resumePos  = ch.pos;
+  // Scroll textarea to chapter position
+  scrollTextArea(ch.pos);
+  highlightAt(ch.pos, ch.label.length);
+  updateProgress(ch.pos / textBox.value.length);
+  if (wasPlaying) {
+    stopRequested = false;
+    isSpeaking = true;
+    speakBtn.textContent = '■ Stop';
+    speakBtn.classList.add('stopping');
+    setStatus('Speaking…', 'speaking');
+    speakLoop();
+  }
+});
+
+/* ═══════════════════════════════════════════
+   TEXT EVENTS
+═══════════════════════════════════════════ */
+textBox.addEventListener('input', () => {
+  resumePos = 0; currentPos = 0;
+  resetProgress();
+  detectAllChapters(textBox.value);
+  activeLibId = null;
+  updateLibActive();
+});
+textBox.addEventListener('change', () => {
+  cleanAndSet(textBox.value);
+  detectAllChapters(textBox.value);
+  resetProgress();
+});
+
+/* ═══════════════════════════════════════════
+   CLEAR
+═══════════════════════════════════════════ */
+clearBtn.addEventListener('click', () => {
+  stopAll();
+  textBox.value = '';
+  chapterNav.classList.remove('visible');
+  detectedChapters = [];
+  resetProgress();
+  dropZone.querySelector('.drop-title').textContent = 'Drop your ebook here';
+  setStatus('Ready', '');
+  activeLibId = null;
+  updateLibActive();
+});
+
+/* ═══════════════════════════════════════════
+   SPEAK / STOP
+═══════════════════════════════════════════ */
+speakBtn.addEventListener('click', () => {
+  if (!isSpeaking) {
+    if (!textBox.value.trim()) { setStatus('Nothing to read', ''); return; }
+    stopRequested = false;
+    currentPos = getSentenceStart(resumePos);
+    isSpeaking = true;
+    speakBtn.textContent = '■ Stop';
+    speakBtn.classList.add('stopping');
+    setStatus('Speaking…', 'speaking');
+    speakLoop();
+  } else {
+    stopAll();
+    // Save position if this is a library item
+    if (activeLibId !== null) {
+      saveProgress(activeLibId, resumePos);
+    }
+  }
+});
+
+/* ═══════════════════════════════════════════
+   SEEK
+═══════════════════════════════════════════ */
+seekBg.addEventListener('click', (e) => {
+  const txt = textBox.value;
+  if (!txt) return;
+  const rect = seekBg.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  const wasPlaying = isSpeaking;
+  stopAll();
+  currentPos = getWordStart(Math.round(pct * txt.length));
+  resumePos = currentPos;
+  updateProgress(pct);
+  highlightAt(currentPos, getWordLength(currentPos));
+  if (wasPlaying) {
+    stopRequested = false;
+    isSpeaking = true;
+    speakBtn.textContent = '■ Stop';
+    speakBtn.classList.add('stopping');
+    setStatus('Speaking…', 'speaking');
+    speakLoop();
+  }
+});
+
+/* ═══════════════════════════════════════════
+   SPEAK LOOP
+═══════════════════════════════════════════ */
+function speakLoop() {
+  const txt = textBox.value;
+  if (stopRequested || currentPos >= txt.length) {
+    if (!stopRequested) {
+      setStatus('Done ✓', 'done');
+      speakBtn.textContent = '▶ Speak';
+      speakBtn.classList.remove('stopping');
+      isSpeaking = false;
+      if (activeLibId !== null) saveProgress(activeLibId, txt.length);
+    }
+    return;
+  }
+
+  const chunk = getChunk(txt, currentPos);
+  if (!chunk.trim()) { currentPos += chunk.length || 1; speakLoop(); return; }
+
+  updateMood(chunk);
+
+  const rateRaw = parseFloat(speedSlider.value);
+  const rate    = Math.max(0.1, Math.min(10, 1 + rateRaw / 18));
+  const last    = chunk.trim().slice(-1);
+  const pitch   = Math.max(0, Math.min(2,
+    1 + moodLevel * 0.05 + (last === '?' ? 0.1 : 0) + (last === '!' ? 0.15 : 0)));
+
+  const utter = new SpeechSynthesisUtterance(chunk.replace(/,/g, ', '));
+  utter.rate  = rate;
+  utter.pitch = pitch;
+  const vIdx = parseInt(voiceSelect.value);
+  if (voices[vIdx]) utter.voice = voices[vIdx];
+
+  const chunkStart = currentPos;
+  const words = chunk.split(/(\s+)/);
+  let wIdx = 0, wPos = chunkStart;
+
+  utter.onboundary = (e) => {
+    if (e.name !== 'word') return;
+    while (wIdx < words.length && !words[wIdx].trim()) { wPos += words[wIdx].length; wIdx++; }
+    if (wIdx < words.length) {
+      const w = words[wIdx];
+      currentPos = wPos;
+      highlightAt(wPos, w.length);
+      updateProgress(wPos / txt.length);
+      wordInfo.textContent = w.replace(/[.,!?]/g,'').trim();
+      scrollTextArea(wPos);
+      doFollow();
+      // Periodically save progress to library
+      if (activeLibId !== null && wIdx % 20 === 0) saveProgress(activeLibId, wPos);
+      wPos += w.length; wIdx++;
+    }
+  };
+
+  utter.onend = () => {
+    if (stopRequested) return;
+    currentPos = chunkStart + chunk.length;
+    resumePos  = currentPos;
+    updateProgress(currentPos / txt.length);
+    speakLoop();
+  };
+
+  utter.onerror = (e) => {
+    if (e.error === 'interrupted') return;
+    setStatus('Speech error: ' + e.error, 'error');
+  };
+
+  synth.speak(utter);
+}
+
+/* ═══════════════════════════════════════════
+   SCROLL TEXTAREA
+═══════════════════════════════════════════ */
+function scrollTextArea(charPos) {
+  const txt = textBox.value;
+  const upTo = txt.substring(0, charPos);
+  const lineNum = (upTo.match(/\n/g) || []).length;
+  const lineHeight = parseFloat(getComputedStyle(textBox).lineHeight) || 26;
+  const targetScroll = lineNum * lineHeight - textBox.clientHeight / 2;
+  textBox.scrollTop = Math.max(0, targetScroll);
+}
+
+/* ═══════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════ */
+function stopAll() {
+  stopRequested = true;
+  synth.cancel();
+  isSpeaking = false;
+  speakBtn.textContent = '▶ Speak';
+  speakBtn.classList.remove('stopping');
+  setStatus('Paused', '');
+}
+
+function resetProgress() {
+  seekFill.style.width = '0%';
+  progressPct.textContent = '0%';
+  wordInfo.textContent = '';
+}
+
+function updateProgress(pct) {
+  seekFill.style.width = Math.round(pct * 100) + '%';
+  progressPct.textContent = Math.round(pct * 100) + '%';
+}
+
+function setStatus(msg, cls) {
+  statusLabel.textContent = msg;
+  statusLabel.className = 'status ' + (cls || '');
+}
+
+function updateMood(chunk) {
+  const lo = chunk.toLowerCase();
+  if (lo.includes('shouted') || chunk.includes('!')) moodLevel++;
+  if (lo.includes('dark') || lo.includes('slow') || lo.includes('silent')) moodLevel--;
+  moodLevel = Math.max(-5, Math.min(5, moodLevel));
+}
+
+function getChunk(txt, pos) {
+  const rem = txt.slice(pos);
+  let min = -1;
+  ['.','!','?'].forEach(c => {
+    const p = rem.indexOf(c);
+    if (p !== -1 && (min === -1 || p < min)) min = p;
+  });
+  return min !== -1 ? rem.slice(0, min + 1) : rem;
+}
+
+function getSentenceStart(pos) {
+  const txt = textBox.value;
+  for (let i = pos; i >= 1; i--) {
+    const c = txt[i - 1];
+    if (c === '.' || c === '!' || c === '?') return i;
+  }
+  return 0;
+}
+
+function getWordStart(pos) {
+  const txt = textBox.value;
+  if (pos <= 0) return 0;
+  if (pos >= txt.length) return txt.length - 1;
+  for (let i = pos; i >= 1; i--) {
+    if (' \n\r'.includes(txt[i - 1])) return i;
+  }
+  return 0;
+}
+
+function getWordLength(pos) {
+  const txt = textBox.value;
+  for (let i = pos; i < txt.length; i++) {
+    if (' \n\r'.includes(txt[i])) return i - pos;
+  }
+  return txt.length - pos;
+}
+
+function highlightAt(start, len) {
+  try {
+    textBox.focus();
+    textBox.setSelectionRange(start, start + len);
+  } catch(e) {}
+}
+
+/* ═══════════════════════════════════════════
+   DRAG & DROP / FILE HANDLING
+═══════════════════════════════════════════ */
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) handleFile(e.target.files[0]);
+});
+
+async function handleFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  setExtracting(true);
+  try {
+    let text = '';
+    if (ext === 'txt')       text = await readTxt(file);
+    else if (ext === 'pdf')  text = await readPDF(file);
+    else if (ext === 'epub') text = await readEPUB(file);
+    else if (ext === 'docx') text = await readDOCX(file);
+    else { alert('Unsupported file type: ' + ext); return; }
+
+    text = cleanText(text);
+    textBox.value = text;
+    detectAllChapters(text);
+    resetProgress();
+    setStatus('Loaded: ' + file.name, '');
+    activeLibId = null;
+    updateLibActive();
+  } catch(err) {
+    setStatus('Error reading file: ' + err.message, 'error');
+    console.error(err);
+  } finally {
+    setExtracting(false);
+    fileInput.value = '';
+  }
+}
+
+function setExtracting(on) {
+  dropZone.classList.toggle('loading', on);
+  progressBar.style.display = on ? 'block' : 'none';
+  if (!on) progressBarFill.style.width = '0%';
+  dropZone.querySelector('.drop-title').textContent = on ? 'Extracting text…' : 'Drop your ebook here';
+}
+
+function setProgress(pct) { progressBarFill.style.width = Math.round(pct) + '%'; }
+
+function readTxt(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = e => res(e.target.result);
+    fr.onerror = () => rej(new Error('Could not read file'));
+    fr.readAsText(file);
+  });
+}
+
+async function readPDF(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(item => item.str).join(' ') + '\n';
+    setProgress((i / pdf.numPages) * 100);
+  }
+  return text;
+}
+
+async function readEPUB(file) {
+  const buf = await file.arrayBuffer();
+  const zip = await JSZip.loadAsync(buf);
+  let opfPath = '';
+  const container = zip.file('META-INF/container.xml');
+  if (container) {
+    const xml = await container.async('text');
+    const match = xml.match(/full-path="([^"]+\.opf)"/i);
+    if (match) opfPath = match[1];
+  }
+  if (!opfPath) {
+    const opfFile = Object.keys(zip.files).find(f => f.endsWith('.opf'));
+    if (opfFile) opfPath = opfFile;
+  }
+  let spineItems = [];
+  let basePath = opfPath.includes('/') ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1) : '';
+  if (opfPath) {
+    const opfFile = zip.file(opfPath);
+    if (opfFile) {
+      const opfXml = await opfFile.async('text');
+      const manifestMap = {};
+      const mRe = /<item\s+[^>]*id="([^"]+)"[^>]*href="([^"]+)"[^>]*/gi;
+      let m;
+      while ((m = mRe.exec(opfXml)) !== null) manifestMap[m[1]] = m[2];
+      const spineRe = /<itemref\s+idref="([^"]+)"/gi;
+      while ((m = spineRe.exec(opfXml)) !== null)
+        if (manifestMap[m[1]]) spineItems.push(basePath + manifestMap[m[1]]);
+    }
+  }
+  if (!spineItems.length) {
+    spineItems = Object.keys(zip.files).filter(f => /\.(html|xhtml|htm)$/i.test(f)).sort();
+  }
+  let fullText = '';
+  for (let i = 0; i < spineItems.length; i++) {
+    const entry = zip.file(spineItems[i]);
+    if (!entry) continue;
+    const html = await entry.async('text');
+    fullText += htmlToText(html) + '\n\n';
+    setProgress((i / spineItems.length) * 100);
+  }
+  return fullText;
+}
+
+function htmlToText(html) {
+  html = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+  html = html.replace(/<\/(p|div|h[1-6]|li|tr|br)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n');
+  html = html.replace(/<[^>]+>/g, '');
+  const ta = document.createElement('textarea');
+  ta.innerHTML = html;
+  return ta.value;
+}
+
+async function readDOCX(file) {
+  const buf = await file.arrayBuffer();
+  const result = await mammoth.extractRawText({ arrayBuffer: buf });
+  return result.value;
+}
+
+function cleanText(txt) {
+  ['Prev Chapter','Next Chapter','Freewebnovel.Com','Ads by Pubfuture','Pubfuture Ads'].forEach(r => {
+    txt = txt.split(r).join('');
+  });
+
+  txt = txt.replace(/Dr\./g,'Doctor')
+           .replace(/Mr\./g,'Mister')
+           .replace(/Ms\./g,'Miss');
+
+  // Remove quotation marks
+  txt = txt.replace(/[\"“”‘’]/g, '');
+
+  // Convert ellipsis (...) to a single period
+  txt = txt.replace(/\.{3,}/g, '.');
+
+  // Remove text inside square brackets
+  txt = txt.replace(/\[[^\]]*\]/g, '');
+
+  // Remove text surrounded by asterisks
+  txt = txt.replace(/\*[^*]+\*/g, '');
+
+  // Remove empty parentheses
+  txt = txt.replace(/\(\s*\)/g, '');
+
+  // Fix spacing
+  txt = txt.replace(/\s+([.,!?;:])/g, '$1');
+  txt = txt.replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+  txt = txt.replace(/\n{3,}/g,'\n\n');
+  txt = txt.replace(/ {2,}/g,' ');
+
+  return txt.trim();
+}
+
+function cleanAndSet(txt) {
+  textBox.value = cleanText(txt);
+}
+
+/* ═══════════════════════════════════════════
+   LIBRARY — localStorage persistence
+═══════════════════════════════════════════ */
+const LS_KEY = 'audiobook_library_v1';
+
+function getLibrary() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch { return []; }
+}
+function saveLibrary(lib) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(lib)); } catch(e) {}
+}
+
+function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+
+function formatDate(ts) {
+  const d = new Date(ts);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function wordCount(txt) {
+  return txt.trim().split(/\s+/).filter(Boolean).length;
+}
+
+// Save current textarea as a new library entry
+saveBtn.addEventListener('click', () => {
+  const txt = textBox.value.trim();
+  if (!txt) { setStatus('Nothing to save', ''); return; }
+  // Pre-fill modal title
+  const firstChap = detectedChapters[0];
+  modalTitle.value = firstChap ? firstChap.label : 'Untitled Chapter';
+  modalOverlay.classList.add('open');
+  setTimeout(() => { modalTitle.select(); }, 50);
+});
+
+modalCancel.addEventListener('click', () => modalOverlay.classList.remove('open'));
+modalOverlay.addEventListener('click', e => { if (e.target === modalOverlay) modalOverlay.classList.remove('open'); });
+
+modalSaveConfirm.addEventListener('click', () => {
+  const title = modalTitle.value.trim() || 'Untitled Chapter';
+  const txt = textBox.value.trim();
+  const lib = getLibrary();
+  const id = genId();
+  lib.unshift({ id, title, text: txt, progress: 0, savedAt: Date.now() });
+  saveLibrary(lib);
+  modalOverlay.classList.remove('open');
+  activeLibId = id;
+  renderLibrary();
+  updateLibActive();
+  setStatus('Chapter saved!', 'done');
+});
+
+// Save progress for an entry
+function saveProgress(id, pos) {
+  const lib = getLibrary();
+  const entry = lib.find(e => e.id === id);
+  if (!entry) return;
+  entry.progress = pos / (entry.text.length || 1);
+  entry.lastPos  = pos;
+  entry.lastRead = Date.now();
+  saveLibrary(lib);
+  // Update UI bar
+  const bar = document.querySelector(`.lib-progress-fill[data-id="${id}"]`);
+  if (bar) bar.style.width = Math.round(entry.progress * 100) + '%';
+  const meta = document.querySelector(`.lib-pct[data-id="${id}"]`);
+  if (meta) meta.textContent = Math.round(entry.progress * 100) + '% read';
+}
+
+// Load a library entry into the reader
+function loadLibEntry(id) {
+  const lib = getLibrary();
+  const entry = lib.find(e => e.id === id);
+  if (!entry) return;
+  stopAll();
+  textBox.value = entry.text;
+  detectAllChapters(entry.text);
+  resetProgress();
+  // Resume from saved position
+  const pos = entry.lastPos || 0;
+  currentPos = pos;
+  resumePos  = pos;
+  if (pos > 0) {
+    updateProgress(pos / entry.text.length);
+    scrollTextArea(pos);
+    highlightAt(pos, 8);
+  }
+  activeLibId = id;
+  updateLibActive();
+  setStatus('Loaded: ' + entry.title, '');
+  textBox.focus();
+}
+
+function deleteLibEntry(id) {
+  if (!confirm('Delete this saved chapter?')) return;
+  let lib = getLibrary();
+  lib = lib.filter(e => e.id !== id);
+  saveLibrary(lib);
+  if (activeLibId === id) activeLibId = null;
+  renderLibrary();
+  updateLibActive();
+}
+
+function updateLibActive() {
+  document.querySelectorAll('.lib-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.id === activeLibId);
+  });
+}
+
+function renderLibrary() {
+  const lib = getLibrary();
+  libraryCount.textContent = lib.length ? lib.length + ' saved' : '';
+
+  if (!lib.length) {
+    libraryList.innerHTML = '';
+    libraryList.appendChild(libraryEmpty);
+    return;
+  }
+
+  libraryList.innerHTML = '';
+  lib.forEach(entry => {
+    const pct = Math.round((entry.progress || 0) * 100);
+    const wc  = wordCount(entry.text);
+    const item = document.createElement('div');
+    item.className = 'lib-item' + (entry.id === activeLibId ? ' active' : '');
+    item.dataset.id = entry.id;
+    item.innerHTML = `
+      <div class="lib-icon">📄</div>
+      <div class="lib-info">
+        <div class="lib-title">${escHtml(entry.title)}</div>
+        <div class="lib-meta">
+          <span>${wc.toLocaleString()} words</span>
+          <span class="lib-pct" data-id="${entry.id}">${pct}% read</span>
+          <span>Saved ${formatDate(entry.savedAt)}</span>
+          ${entry.lastRead ? `<span>Last read ${formatDate(entry.lastRead)}</span>` : ''}
+        </div>
+        <div class="lib-progress-bar">
+          <div class="lib-progress-fill" data-id="${entry.id}" style="width:${pct}%"></div>
+        </div>
+      </div>
+      <div class="lib-actions">
+        <button class="lib-btn" title="Open" data-open="${entry.id}">▶</button>
+        <button class="lib-btn del" title="Delete" data-del="${entry.id}">🗑</button>
+      </div>
+    `;
+    libraryList.appendChild(item);
+  });
+
+  // Delegate events
+  libraryList.addEventListener('click', handleLibClick, { once: true });
+}
+
+// Re-attach after each render (once: true removes itself; we re-attach each render)
+function handleLibClick(e) {
+  // Re-attach for future clicks
+  libraryList.addEventListener('click', handleLibClick, { once: true });
+
+  const openBtn = e.target.closest('[data-open]');
+  const delBtn  = e.target.closest('[data-del]');
+  const item    = e.target.closest('.lib-item');
+
+  if (delBtn) { e.stopPropagation(); deleteLibEntry(delBtn.dataset.del); return; }
+  if (openBtn || item) {
+    const id = (openBtn || item).dataset.open || item.dataset.id;
+    loadLibEntry(id);
+  }
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ═══════════════════════════════════════════
+   FOLLOW MODE — scroll page to current word
+═══════════════════════════════════════════ */
+const followBtn = document.getElementById('followBtn');
+
+followBtn.addEventListener('click', () => {
+  scrollTextArea(currentPos);
+  highlightAt(currentPos, getWordLength(currentPos));
+});
+
+function doFollow() {}
+
+// Init
+renderLibrary();
+
+</script>
+</body>
+</html>
